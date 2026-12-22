@@ -1,0 +1,41 @@
+#!/bin/sh
+# Generate the go2rtc config and run go2rtc as the go2rtc user.
+#
+# Started as root by daemon(8) from rc.d/frigate_go2rtc, and again after each
+# exit. frigate-run kills it after a Frigate restart, so the config is
+# regenerated from Frigate's config, as the container restart does in Docker.
+# Replaces docker/main/rootfs/etc/s6-overlay/s6-rc.d/go2rtc/run.
+
+. "${0%/*}/frigate-env.sh"
+
+set -eu
+
+rootfs_local="${frigate_rootfs}/usr/local"
+go2rtc_config="${frigate_shm_dir}/go2rtc.yaml"
+homekit_config="${frigate_config_dir}/go2rtc_homekit.yml"
+
+ffmpeg_path=$("${frigate_python}" -I "${rootfs_local}/ffmpeg/get_ffmpeg_path.py" go2rtc)
+LIBAVFORMAT_VERSION_MAJOR=$(frigate_libavformat_major "${frigate_go2rtc_user}" "${ffmpeg_path}")
+if [ -z "${LIBAVFORMAT_VERSION_MAJOR}" ]; then
+	echo "[WARN] Could not read the libavformat version from ${ffmpeg_path}"
+	unset LIBAVFORMAT_VERSION_MAJOR
+else
+	export LIBAVFORMAT_VERSION_MAJOR
+fi
+
+# create_config.py creates the file exclusively and fails if anything
+# reappears at this path
+rm -f "${go2rtc_config}"
+
+echo "[INFO] Preparing new go2rtc config..."
+"${frigate_python}" -I "${rootfs_local}/go2rtc/create_config.py"
+
+# symlink-safe helper; hands the HomeKit file to the go2rtc user
+"${frigate_python}" -I "${rootfs_local}/go2rtc/prepare_homekit.py" "${homekit_config}" --chown
+chown -h "${frigate_go2rtc_user}" "${go2rtc_config}"
+
+echo "[INFO] Starting go2rtc..."
+
+# the HomeKit config comes first so go2rtc writes pairings back to it
+exec "${frigate_libexec}/run-as" "${frigate_go2rtc_user}" / \
+    "${frigate_go2rtc_bin}" -config="${homekit_config}" -config="${go2rtc_config}"

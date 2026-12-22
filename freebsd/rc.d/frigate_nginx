@@ -1,0 +1,35 @@
+#!/bin/sh
+
+# PROVIDE: frigate_nginx
+# REQUIRE: frigate
+# KEYWORD: shutdown
+#
+# Runs nginx in front of Frigate as the frigate user. Replaces the nginx s6
+# service. certsync is not ported: have your ACME client's deploy hook run
+# "service frigate_nginx restart" after a renewal.
+# Enabled with frigate_enable="YES" in /etc/rc.conf.
+
+. /etc/rc.subr
+
+name=frigate_nginx
+rcvar=frigate_enable
+
+load_rc_config "${name}"
+: "${frigate_enable:=NO}"
+. "${frigate_install_dir:-/usr/local/frigate}/freebsd/libexec/frigate-env.sh"
+
+pidfile="/var/run/${name}.pid"
+procname="/usr/sbin/daemon"
+command="/usr/sbin/daemon"
+command_args="-r -R 5 -H -t ${name} -P ${pidfile} -p /var/run/${name}_child.pid \
+    -o ${frigate_log_dir}/nginx/current \
+    ${frigate_libexec}/run-as ${frigate_user} / \
+    ${frigate_nginx_bin} -e stderr -c ${frigate_nginx_runtime}/conf/nginx.conf"
+start_precmd="${name}_prestart"
+
+frigate_nginx_prestart()
+{
+	"${frigate_libexec}/nginx-prepare"
+}
+
+run_rc_command "$1"

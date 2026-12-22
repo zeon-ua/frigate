@@ -1,0 +1,77 @@
+#!/bin/sh
+# Build the runtime nginx config for Frigate.
+#
+# Run as root by rc.d/frigate_nginx before nginx starts. Copies the image's
+# config, points its paths at the FreeBSD locations, adds load_module lines for
+# the dynamic modules www/nginx-full builds, renders the listen and base path
+# templates and makes sure a TLS certificate exists.
+# Replaces the setup part of docker/main/rootfs/etc/s6-overlay/s6-rc.d/nginx/run.
+
+. "${0%/*}/frigate-env.sh"
+
+set -eu
+
+rootfs_nginx="${frigate_rootfs}/usr/local/nginx"
+rt="${frigate_nginx_runtime}"
+conf="${rt}/conf"
+
+# Rebuilt root-owned every start, like the image does with /tmp/nginx, so a
+# symlink left by the unprivileged nginx cannot redirect the writes below
+rm -rf "${rt}"
+mkdir "${rt}"
+mkdir -p "${conf}" "${rt}/client_body" "${rt}/proxy" "${rt}/fastcgi" \
+    "${rt}/uwsgi" "${rt}/scgi"
+cp -R "${rootfs_nginx}/conf/." "${conf}/"
+cp "${frigate_nginx_mime_types}" "${conf}/mime.types"
+
+{
+	for module in ${frigate_nginx_modules}; do
+		echo "load_module ${module};"
+	done
+	# nginx runs as the frigate user, so the user directive does not apply
+	sed -e "s|/tmp/nginx|${rt}|g" \
+	    -e "s|/dev/shm/nginx_cache|${frigate_shm_dir}/nginx_cache|g" \
+	    -e "s|root /opt/frigate/web;|root ${frigate_web_dir};|" \
+	    -e '/^user root;$/d' \
+	    "${rootfs_nginx}/conf/nginx.conf"
+} > "${conf}/nginx.conf"
+
+# TLS: certbot's certificate wins when present, otherwise a self-signed one
+# persisted in the config dir, as in the image
+letsencrypt_live="${frigate_letsencrypt_dir}/live/frigate"
+if [ -f "${letsencrypt_live}/privkey.pem" ] && [ -f "${letsencrypt_live}/fullchain.pem" ]; then
+	cert_path="${letsencrypt_live}"
+else
+	cert_path="${frigate_config_dir}/tls"
+	# generated as the runtime user, who owns the config dir
+	as_frigate="${frigate_libexec}/run-as ${frigate_user} /"
+	${as_frigate} mkdir -p "${cert_path}"
+	if [ ! -f "${cert_path}/privkey.pem" ] || [ ! -f "${cert_path}/fullchain.pem" ]; then
+		echo "[INFO] No TLS certificate found. Generating a self signed certificate..."
+		${as_frigate} openssl req -new -newkey rsa:4096 -days 365 -nodes -x509 \
+		    -subj "/O=FRIGATE DEFAULT CERT/CN=*" \
+		    -keyout "${cert_path}/privkey.pem" -out "${cert_path}/fullchain.pem" 2>/dev/null
+		${as_frigate} chmod 600 "${cert_path}/privkey.pem"
+		${as_frigate} chmod 644 "${cert_path}/fullchain.pem"
+	fi
+fi
+
+settings=$("${frigate_python}" -I "${rootfs_nginx}/get_nginx_settings.py")
+
+echo "${settings}" | "${frigate_python}" -I "${frigate_libexec}/render_gotmpl.py" \
+    "${rootfs_nginx}/templates/base_path.gotmpl" "${conf}/base_path.conf"
+
+# shellcheck disable=SC2016
+echo "${settings}" | "${frigate_python}" -I -c '
+import json, sys
+settings = json.load(sys.stdin)
+settings["tls"]["cert_path"] = sys.argv[1]
+print(json.dumps(settings))
+' "${cert_path}" | "${frigate_python}" -I "${frigate_libexec}/render_gotmpl.py" \
+    "${rootfs_nginx}/templates/listen.gotmpl" "${conf}/listen.conf.in"
+
+sed -e "s|/etc/letsencrypt/www|${frigate_letsencrypt_dir}/www|" \
+    "${conf}/listen.conf.in" > "${conf}/listen.conf"
+rm -f "${conf}/listen.conf.in"
+
+chown -R "${frigate_user}" "${rt}"

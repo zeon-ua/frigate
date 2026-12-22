@@ -1,0 +1,20 @@
+# Frigate on FreeBSD: add to /etc/rc.conf, or put in /etc/rc.conf.d/frigate.
+# One switch enables frigate_prepare, frigate_go2rtc, frigate and frigate_nginx.
+frigate_enable="YES"
+
+# Defaults, shown here for reference (see freebsd/libexec/frigate-env.sh)
+#frigate_user="frigate"
+#frigate_go2rtc_user="go2rtc"
+#frigate_install_dir="/usr/local/frigate"          # checkout of the fork
+#frigate_python="/usr/local/frigate/venv/bin/python3"
+#frigate_web_dir="/usr/local/frigate/web/dist"     # built web UI
+#frigate_config_dir="/var/db/frigate"              # /config in the image
+#frigate_model_dir="/usr/local/share/frigate/models"
+#frigate_shm_dir="/var/run/frigate"                # /dev/shm files in the image
+#frigate_log_dir="/var/log/frigate"
+#frigate_ffmpeg_dir="/usr/local"                   # ffmpeg is <dir>/bin/ffmpeg
+#frigate_go2rtc_bin="/usr/local/bin/go2rtc"
+#frigate_nginx_bin="/usr/local/sbin/nginx"
+#frigate_nginx_modules="/usr/local/libexec/nginx/ngx_http_vod_module.so"
+#frigate_nginx_mime_types="/usr/local/etc/nginx/mime.types"
+#frigate_letsencrypt_dir="/usr/local/etc/letsencrypt"

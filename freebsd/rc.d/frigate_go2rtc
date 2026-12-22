@@ -1,0 +1,26 @@
+#!/bin/sh
+
+# PROVIDE: frigate_go2rtc
+# REQUIRE: frigate_prepare
+# KEYWORD: shutdown
+#
+# Runs go2rtc with the config Frigate generates. Replaces the go2rtc s6
+# service; daemon -r replaces go2rtc-healthcheck for crashes, not for hangs.
+# Enabled with frigate_enable="YES" in /etc/rc.conf.
+
+. /etc/rc.subr
+
+name=frigate_go2rtc
+rcvar=frigate_enable
+
+load_rc_config "${name}"
+: "${frigate_enable:=NO}"
+. "${frigate_install_dir:-/usr/local/frigate}/freebsd/libexec/frigate-env.sh"
+
+pidfile="/var/run/${name}.pid"
+procname="/usr/sbin/daemon"
+command="/usr/sbin/daemon"
+command_args="-r -R 5 -H -t ${name} -P ${pidfile} -p ${frigate_go2rtc_child_pidfile} \
+    -o ${frigate_log_dir}/go2rtc/current ${frigate_libexec}/go2rtc-run"
+
+run_rc_command "$1"

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Replace this process with COMMAND, run as USER with that user's groups, in
+# directory DIR. Unlike su(1) it does not fork, so the signals daemon(8) sends
+# reach COMMAND directly.
+#
+# usage: run-as USER DIR COMMAND [ARGS...]
+
+set -eu
+
+if [ "$#" -lt 3 ]; then
+	echo "usage: run-as USER DIR COMMAND [ARGS...]" >&2
+	exit 2
+fi
+
+user=$1
+dir=$2
+shift 2
+
+groups=$(id -Gn "$user" | tr ' ' ',')
+
+# shellcheck disable=SC2016
+exec /usr/sbin/chroot -u "$user" -g "$(id -gn "$user")" -G "$groups" / \
+    /bin/sh -c 'cd "$1" && shift && exec "$@"' run-as "$dir" "$@"

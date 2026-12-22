@@ -1,0 +1,61 @@
+#!/bin/sh
+
+# PROVIDE: frigate_prepare
+# REQUIRE: FILESYSTEMS NETWORKING
+# BEFORE: frigate_go2rtc
+#
+# Creates the runtime and log directories Frigate needs before its services
+# start. Replaces the init-usermod, log-prepare and prepare s6 services; users,
+# groups and volume ownership are set up once at install (see README.md).
+#
+# Add the following to /etc/rc.conf to enable all Frigate services:
+#
+# frigate_enable="YES"
+#
+# Settings shared by all Frigate scripts are listed in
+# ${frigate_install_dir}/freebsd/libexec/frigate-env.sh.
+
+. /etc/rc.subr
+
+name=frigate_prepare
+rcvar=frigate_enable
+
+load_rc_config "${name}"
+: "${frigate_enable:=NO}"
+. "${frigate_install_dir:-/usr/local/frigate}/freebsd/libexec/frigate-env.sh"
+
+start_cmd="${name}_start"
+stop_cmd=":"
+
+frigate_prepare_start()
+{
+	if [ ! -d /media/frigate ]; then
+		err 1 "/media/frigate does not exist; create it or mount the recordings dataset there"
+	fi
+
+	# config.yml, the database, model cache and TLS material. go2rtc only
+	# traverses it, to keep its HomeKit file (see prepare_homekit.py).
+	if [ ! -d "${frigate_config_dir}" ]; then
+		install -d -o "${frigate_user}" -g frigate-data -m 0710 "${frigate_config_dir}"
+	fi
+
+	# recording segments in flight, ZMQ sockets and the birdseye FIFO; best on
+	# a tmpfs mounted here
+	install -d -o "${frigate_user}" -m 0750 /tmp/cache
+
+	# generated go2rtc config, nginx cache and the stop marker
+	install -d -o "${frigate_user}" -g "${frigate_user}" -m 0755 "${frigate_shm_dir}"
+	rm -f "${frigate_shm_dir}/.frigate-is-stopping"
+
+	# daemon(8) writes the logs as root; Frigate's log viewer reads them
+	install -d -o root -g "${frigate_user}" -m 0750 "${frigate_log_dir}"
+	for service in frigate go2rtc nginx; do
+		install -d -o root -g "${frigate_user}" -m 0750 "${frigate_log_dir}/${service}"
+		if [ ! -e "${frigate_log_dir}/${service}/current" ]; then
+			install -o root -g "${frigate_user}" -m 0640 /dev/null \
+			    "${frigate_log_dir}/${service}/current"
+		fi
+	done
+}
+
+run_rc_command "$1"

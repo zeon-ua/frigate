@@ -1,0 +1,36 @@
+#!/bin/sh
+# Run Frigate as the frigate user.
+#
+# Started as root by daemon(8) from rc.d/frigate, and again after each exit:
+# the UI's restart button and a config save make Frigate exit. In Docker that
+# restarts the whole container, so after a restart this also restarts go2rtc,
+# which regenerates its config from Frigate's.
+# Replaces docker/main/rootfs/etc/s6-overlay/s6-rc.d/frigate/run.
+
+. "${0%/*}/frigate-env.sh"
+
+set -eu
+
+ffmpeg_path=$("${frigate_python}" -I "${frigate_rootfs}/usr/local/ffmpeg/get_ffmpeg_path.py" frigate)
+LIBAVFORMAT_VERSION_MAJOR=$(frigate_libavformat_major "${frigate_user}" "${ffmpeg_path}")
+if [ -z "${LIBAVFORMAT_VERSION_MAJOR}" ]; then
+	echo "[WARN] Could not read the libavformat version from ${ffmpeg_path}"
+	unset LIBAVFORMAT_VERSION_MAJOR
+else
+	export LIBAVFORMAT_VERSION_MAJOR
+fi
+
+# rc.d/frigate removes the marker on each start, so it exists only when
+# daemon(8) is restarting Frigate
+if [ -e "${frigate_started_marker}" ] && [ -s "${frigate_go2rtc_child_pidfile}" ]; then
+	echo "[INFO] Restarting go2rtc to pick up the new config..."
+	pkill -F "${frigate_go2rtc_child_pidfile}" || true
+fi
+touch "${frigate_started_marker}"
+
+echo "[INFO] Starting Frigate..."
+
+# HOME matches the image: detector runtimes and caches land in the config dir
+exec env HOME="${frigate_config_dir}" \
+    "${frigate_libexec}/run-as" "${frigate_user}" "${frigate_install_dir}" \
+    "${frigate_python}" -u -m frigate
