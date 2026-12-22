@@ -6,14 +6,18 @@ from frigate.analytics.collectors.common import rate
 from frigate.analytics.context import ReportContext
 from frigate.analytics.schema import DetectionModel, DetectionSection, ModelSource
 from frigate.config.config import DEFAULT_MODEL
-from frigate.const import MODEL_CACHE_DIR
+from frigate.const import MODEL_CACHE_DIR, default_model_path
 from frigate.detectors.detector_config import DEFAULT_SCENE
 from frigate.detectors.detector_types import DetectorTypeEnum
 from frigate.detectors.device import runner_names
 
 # the paths FrigateConfig fills in for a model that sets none
 BUNDLED_MODEL_PATHS = frozenset(
-    {"/cpu_model.tflite", "/edgetpu_model.tflite", str(DEFAULT_MODEL["path"])}
+    {
+        default_model_path("cpu_model.tflite"),
+        default_model_path("edgetpu_model.tflite"),
+        str(DEFAULT_MODEL["path"]),
+    }
 )
 
 

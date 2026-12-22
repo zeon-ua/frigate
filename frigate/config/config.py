@@ -18,7 +18,7 @@ from pydantic import (
 )
 from ruamel.yaml import YAML
 
-from frigate.const import REGEX_JSON
+from frigate.const import REGEX_JSON, default_model_path
 from frigate.detectors import ModelConfig
 from frigate.detectors.detector_config import DEFAULT_SCENE
 from frigate.detectors.device import DeviceParseError, DeviceSpec, parse_device
@@ -105,8 +105,8 @@ DEFAULT_MODEL = {
     "height": 300,
     "input_tensor": "nhwc",
     "input_pixel_format": "bgr",
-    "path": "/openvino-model/ssdlite_mobilenet_v2.xml",
-    "labelmap_path": "/openvino-model/coco_91cl_bkgr.txt",
+    "path": default_model_path("openvino-model/ssdlite_mobilenet_v2.xml"),
+    "labelmap_path": default_model_path("openvino-model/coco_91cl_bkgr.txt"),
 }
 NEW_CONFIG_MODELS = [{"devices": ["openvino:CPU"], **DEFAULT_MODEL}]
 DEFAULT_DETECT_DIMENSIONS = {"width": 1280, "height": 720}
@@ -834,9 +834,9 @@ class FrigateConfig(FrigateBaseModel):
 
         if "path" not in model_config:
             if detector == "cpu" or detector.endswith("_tfl"):
-                model_config["path"] = "/cpu_model.tflite"
+                model_config["path"] = default_model_path("cpu_model.tflite")
             elif detector == "edgetpu":
-                model_config["path"] = "/edgetpu_model.tflite"
+                model_config["path"] = default_model_path("edgetpu_model.tflite")
             elif detector == "openvino":
                 for default_key, default_value in DEFAULT_MODEL.items():
                     model_config.setdefault(default_key, default_value)

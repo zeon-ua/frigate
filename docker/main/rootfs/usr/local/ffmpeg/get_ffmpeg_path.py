@@ -1,13 +1,14 @@
 import json
+import os
 import sys
 from typing import Any
 
 from ruamel.yaml import YAML
 
-sys.path.insert(0, "/opt/frigate")
+sys.path.insert(0, os.environ.get("FRIGATE_INSTALL_DIR", "/opt/frigate"))
 from frigate.util.config import find_config_file, resolve_ffmpeg_path
 
-sys.path.remove("/opt/frigate")
+sys.path.remove(os.environ.get("FRIGATE_INSTALL_DIR", "/opt/frigate"))
 
 yaml = YAML()
 

@@ -1,8 +1,12 @@
 import os
 import re
 
-INSTALL_DIR = "/opt/frigate"
-CONFIG_DIR = "/config"
+# Base directories. The defaults are the paths in the Docker image; installs
+# outside the image (bare metal, LXC, FreeBSD jails) can move some of them with
+# environment variables. The media and cache directories stay fixed because the
+# web UI builds URLs and storage stats from those exact paths.
+INSTALL_DIR = os.environ.get("FRIGATE_INSTALL_DIR", "/opt/frigate")
+CONFIG_DIR = os.environ.get("FRIGATE_CONFIG_DIR", "/config")
 DEFAULT_DB_PATH = f"{CONFIG_DIR}/frigate.db"
 MODEL_CACHE_DIR = f"{CONFIG_DIR}/model_cache"
 BASE_DIR = "/media/frigate"
@@ -13,8 +17,16 @@ FACE_DIR = f"{CLIPS_DIR}/faces"
 THUMB_DIR = f"{CLIPS_DIR}/thumbs"
 RECORD_DIR = f"{BASE_DIR}/recordings"
 TRIGGER_DIR = f"{CLIPS_DIR}/triggers"
-BIRDSEYE_PIPE = "/tmp/cache/birdseye"
 CACHE_DIR = "/tmp/cache"
+BIRDSEYE_PIPE = f"{CACHE_DIR}/birdseye"
+# Runtime files that the image keeps in /dev/shm: logs, the generated go2rtc
+# config and the stop marker. Frame buffers are POSIX shared memory and do not
+# follow this setting.
+SHM_DIR = os.environ.get("FRIGATE_SHM_DIR", "/dev/shm")
+LOG_DIR = os.environ.get("FRIGATE_LOG_DIR", f"{SHM_DIR}/logs")
+# Directory that holds the default models and labelmaps shipped in the image
+# (/labelmap.txt, /openvino-model/, /cpu_audio_model.tflite and so on)
+MODEL_DIR = os.environ.get("FRIGATE_MODEL_DIR", "/")
 REPLAY_CAMERA_PREFIX = "_replay_"
 REPLAY_DIR = os.path.join(CLIPS_DIR, "replay")
 PLUS_ENV_VAR = "PLUS_API_KEY"
@@ -101,6 +113,11 @@ MAX_WAL_SIZE = 10  # MB
 # Ffmpeg constants
 
 DEFAULT_FFMPEG_VERSION = os.environ.get("DEFAULT_FFMPEG_VERSION", "")
+# The image ships one ffmpeg build per version in <root>/<version>/bin. Setting
+# FRIGATE_FFMPEG_DIR points every bundled version at one install instead
+# (<dir>/bin/ffmpeg), for example /usr/local on FreeBSD.
+BUNDLED_FFMPEG_ROOT = "/usr/lib/ffmpeg"
+BUNDLED_FFMPEG_DIR_OVERRIDE = os.environ.get("FRIGATE_FFMPEG_DIR", "")
 INCLUDED_FFMPEG_VERSIONS = os.environ.get("INCLUDED_FFMPEG_VERSIONS", "").split(":")
 ANALYTICS_URL = os.environ.get(
     "FRIGATE_ANALYTICS_URL", "https://analytics.frigate.video/report"
@@ -202,3 +219,19 @@ PASSWORD_HASH_ALGORITHM = "pbkdf2_sha256"
 # Queues
 
 FAST_QUEUE_TIMEOUT = 0.00001  # seconds
+
+
+def bundled_ffmpeg_dir(version: str) -> str:
+    """Return the install prefix of a bundled ffmpeg version.
+
+    The binaries are in <prefix>/bin, matching a custom ffmpeg.path.
+    """
+    if BUNDLED_FFMPEG_DIR_OVERRIDE:
+        return BUNDLED_FFMPEG_DIR_OVERRIDE
+
+    return f"{BUNDLED_FFMPEG_ROOT}/{version}"
+
+
+def default_model_path(name: str) -> str:
+    """Return the path of a default model or labelmap shipped with Frigate."""
+    return os.path.join(MODEL_DIR, name)

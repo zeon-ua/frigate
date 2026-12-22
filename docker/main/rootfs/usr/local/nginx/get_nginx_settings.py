@@ -7,14 +7,14 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
-sys.path.insert(0, "/opt/frigate")
+sys.path.insert(0, os.environ.get("FRIGATE_INSTALL_DIR", "/opt/frigate"))
 from frigate.util.config import (
     find_config_file,
     ipv6_listen_address,
     parse_listen_address,
 )
 
-sys.path.remove("/opt/frigate")
+sys.path.remove(os.environ.get("FRIGATE_INSTALL_DIR", "/opt/frigate"))
 
 yaml = YAML()
 

@@ -21,6 +21,8 @@ from frigate.const import (
     EXPORT_DIR,
     INCLUDED_FFMPEG_VERSIONS,
     REDACTED_CREDENTIAL_SENTINEL,
+    SHM_DIR,
+    bundled_ffmpeg_dir,
 )
 from frigate.util.builtin import deep_merge
 from frigate.util.services import get_video_properties
@@ -51,7 +53,7 @@ DROPPED_DETECTOR_OPTIONS = {
 # Trees the unprivileged runtime user can write. A root service must not
 # execute a binary from any of them; a compromised uid-1000 process could
 # plant one and be root after the next restart.
-RUNTIME_USER_WRITABLE_DIRS = (CONFIG_DIR, BASE_DIR, CACHE_DIR, "/dev/shm", "/tmp")
+RUNTIME_USER_WRITABLE_DIRS = (CONFIG_DIR, BASE_DIR, CACHE_DIR, SHM_DIR, "/tmp")
 
 
 def service_is_granular_root(service: str) -> bool:
@@ -134,7 +136,7 @@ def resolve_ffmpeg_path(
         _warn_ignored_ffmpeg_path(path, service)
         version = DEFAULT_FFMPEG_VERSION
 
-    return f"/usr/lib/ffmpeg/{version}/bin/{binary}"
+    return f"{bundled_ffmpeg_dir(version)}/bin/{binary}"
 
 
 def redact_credential(obj: dict[str, Any], key: str) -> None:

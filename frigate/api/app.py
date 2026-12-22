@@ -47,7 +47,12 @@ from frigate.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateTopic,
 )
-from frigate.const import REDACTED_CREDENTIAL_SENTINEL, REPLAY_CAMERA_PREFIX
+from frigate.const import (
+    LOG_DIR,
+    REDACTED_CREDENTIAL_SENTINEL,
+    REPLAY_CAMERA_PREFIX,
+    default_model_path,
+)
 from frigate.ffmpeg_presets import FFMPEG_HWACCEL_VAAPI, _gpu_selector
 from frigate.genai import PROVIDERS, load_providers
 from frigate.jobs.media_sync import (
@@ -1430,9 +1435,9 @@ async def logs(
             yield "Log file not found.\n"
 
     log_locations = {
-        "frigate": "/dev/shm/logs/frigate/current",
-        "go2rtc": "/dev/shm/logs/go2rtc/current",
-        "nginx": "/dev/shm/logs/nginx/current",
+        "frigate": f"{LOG_DIR}/frigate/current",
+        "go2rtc": f"{LOG_DIR}/go2rtc/current",
+        "nginx": f"{LOG_DIR}/nginx/current",
     }
     service_location = log_locations.get(service)
 
@@ -1688,7 +1693,7 @@ def categorized_object_names(
 
 @router.get("/audio_labels", dependencies=[Depends(allow_any_authenticated())])
 def get_audio_labels(request: Request):
-    labels = load_labels("/audio-labelmap.txt", prefill=521)
+    labels = load_labels(default_model_path("audio-labelmap.txt"), prefill=521)
 
     # configured overrides group several audio classes under one label, and the
     # detector merges them over the defaults at runtime. Offer them here too, or

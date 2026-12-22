@@ -42,6 +42,7 @@ from frigate.const import (
     FACE_DIR,
     MODEL_CACHE_DIR,
     RECORD_DIR,
+    SHM_DIR,
     THUMB_DIR,
     TRIGGER_DIR,
 )
@@ -761,7 +762,7 @@ class FrigateApp:
         logger.info("Stopping...")
 
         # used by the docker healthcheck
-        Path("/dev/shm/.frigate-is-stopping").touch()
+        Path(SHM_DIR, ".frigate-is-stopping").touch()
 
         # Cancel any running motion search jobs before setting stop_event
         stop_all_motion_search_jobs()

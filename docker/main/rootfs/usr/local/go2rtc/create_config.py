@@ -7,8 +7,8 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
-sys.path.insert(0, "/opt/frigate")
-from frigate.const import BIRDSEYE_PIPE
+sys.path.insert(0, os.environ.get("FRIGATE_INSTALL_DIR", "/opt/frigate"))
+from frigate.const import BIRDSEYE_PIPE, SHM_DIR
 from frigate.ffmpeg_presets import parse_preset_hardware_acceleration_encode
 from frigate.util.config import (
     find_config_file,
@@ -23,7 +23,7 @@ from frigate.util.services import (
     is_restricted_go2rtc_source,
 )
 
-sys.path.remove("/opt/frigate")
+sys.path.remove(os.environ.get("FRIGATE_INSTALL_DIR", "/opt/frigate"))
 
 yaml = YAML()
 
@@ -192,10 +192,10 @@ if config.get("birdseye", {}).get("restream", False):
         go2rtc_config["streams"] = {"birdseye": ffmpeg_cmd}
 
 # The run script removes the old file first. Exclusive create never follows a
-# link the go2rtc user planted in sticky /dev/shm. The config contains camera
+# link the go2rtc user planted in sticky SHM_DIR. The config contains camera
 # credentials, so it is not world-readable.
 fd = os.open(
-    "/dev/shm/go2rtc.yaml",
+    os.path.join(SHM_DIR, "go2rtc.yaml"),
     os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
     0o640,
 )

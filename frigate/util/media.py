@@ -18,6 +18,7 @@ from frigate.const import (
     EXPORT_DIR,
     RECORD_DIR,
     THUMB_DIR,
+    bundled_ffmpeg_dir,
 )
 from frigate.models import (
     Event,
@@ -37,7 +38,9 @@ SAFETY_THRESHOLD = 0.5
 # Every image ships 8.0. Older builds stretch an audio packet that follows a
 # gap to cover the gap, both when probing and when remuxing a segment, which
 # overstates the audio length.
-PINNED_FFMPEG_DIR = "/usr/lib/ffmpeg/8.0/bin/" if DEFAULT_FFMPEG_VERSION else ""
+PINNED_FFMPEG_DIR = (
+    f"{bundled_ffmpeg_dir('8.0')}/bin/" if DEFAULT_FFMPEG_VERSION else ""
+)
 FFPROBE_PATH = f"{PINNED_FFMPEG_DIR}ffprobe"
 REMUX_FFMPEG_PATH = f"{PINNED_FFMPEG_DIR}ffmpeg"
 

@@ -30,6 +30,7 @@ from frigate.const import (
     EXPIRE_AUDIO_ACTIVITY,
     PROCESS_PRIORITY_HIGH,
     UPDATE_AUDIO_ACTIVITY,
+    default_model_path,
 )
 from frigate.data_processing.common.audio_transcription.model import (
     AudioTranscriptionModelRunner,
@@ -500,13 +501,15 @@ class AudioTfl:
     ) -> None:
         self.stop_event = stop_event
         self.num_threads = num_threads
-        self._default_labels = load_labels("/audio-labelmap.txt", prefill=521)
+        self._default_labels = load_labels(
+            default_model_path("audio-labelmap.txt"), prefill=521
+        )
         self.labels: dict[int, str] = {}
         self.update_labelmap(labelmap or {})
         # Suppress TFLite delegate creation messages that bypass Python logging
         with suppress_stderr_during("tflite_interpreter_init"):
             self.interpreter = Interpreter(
-                model_path="/cpu_audio_model.tflite",
+                model_path=default_model_path("cpu_audio_model.tflite"),
                 num_threads=self.num_threads,
             )
             self.interpreter.allocate_tensors()

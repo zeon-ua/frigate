@@ -31,6 +31,7 @@ from frigate.const import (
     PREVIEW_FRAME_TYPE,
     STREAM_TYPE_MAIN,
     STREAM_TYPE_SUB,
+    bundled_ffmpeg_dir,
 )
 from frigate.ffmpeg_presets import (
     EncodeTypeEnum,
@@ -1140,7 +1141,8 @@ class RecordingExporter(threading.Thread):
                 0.0, float(self.start_time) - float(cast(Any, preview.start_time))
             )
             ffmpeg_cmd = [
-                "/usr/lib/ffmpeg/8.0/bin/ffmpeg",  # hardcode path for exports thumbnail due to missing libwebp support
+                # pinned to 8.0 for exports thumbnail due to missing libwebp support
+                f"{bundled_ffmpeg_dir('8.0')}/bin/ffmpeg",
                 "-hide_banner",
                 "-loglevel",
                 "warning",
