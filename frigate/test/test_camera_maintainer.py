@@ -8,6 +8,7 @@ FileExistsError and falls back to reopening the existing segment at the
 frames into.
 """
 
+import os
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -77,3 +78,39 @@ class TestMaintainerUnlinkFrameSlotsOnRemove(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMaintainerShmFrameCount(unittest.TestCase):
+    def _make_maintainer(self) -> CameraMaintainer:
+        maintainer = CameraMaintainer.__new__(CameraMaintainer)
+        maintainer.config = MagicMock()
+        return maintainer
+
+    def test_missing_shm_dir_falls_back_to_max_frames(self) -> None:
+        maintainer = self._make_maintainer()
+
+        with (
+            patch(
+                "frigate.camera.maintainer.calculate_shm_requirements",
+                return_value={},
+            ),
+            patch.dict("os.environ", {"SHM_MAX_FRAMES": "30"}),
+        ):
+            count = maintainer._CameraMaintainer__calculate_shm_frame_count()
+
+        self.assertEqual(count, 30)
+
+    def test_missing_shm_dir_defaults_to_fifty_frames(self) -> None:
+        maintainer = self._make_maintainer()
+
+        with (
+            patch(
+                "frigate.camera.maintainer.calculate_shm_requirements",
+                return_value={},
+            ),
+            patch.dict("os.environ", {}, clear=False),
+        ):
+            os.environ.pop("SHM_MAX_FRAMES", None)
+            count = maintainer._CameraMaintainer__calculate_shm_frame_count()
+
+        self.assertEqual(count, 50)

@@ -27,6 +27,7 @@ from frigate.const import (
     DRIVER_ENV_VAR,
     FFMPEG_HWACCEL_NVIDIA,
     FFMPEG_HWACCEL_VAAPI,
+    SHM_DIR,
     SHM_FRAMES_VAR,
 )
 from frigate.util.builtin import clean_camera_user_pass, escape_special_characters
@@ -1995,8 +1996,15 @@ def get_fs_type(path: str) -> str:
 
 
 def calculate_shm_requirements(config) -> dict:
+    """Size the per-camera frame ring from the space free in SHM_DIR.
+
+    On Linux SHM_DIR is the tmpfs that backs POSIX shared memory, so its size
+    is the real limit. Where POSIX shared memory is not file backed (FreeBSD)
+    the directory only holds logs and runtime files, and SHM_MAX_FRAMES caps
+    the count.
+    """
     try:
-        storage_stats = shutil.disk_usage("/dev/shm")
+        storage_stats = shutil.disk_usage(SHM_DIR)
     except (FileNotFoundError, OSError):
         return {}
 
@@ -2038,7 +2046,7 @@ def calculate_shm_requirements(config) -> dict:
         "total": total_mb,
         "used": used_mb,
         "free": free_mb,
-        "mount_type": get_fs_type("/dev/shm"),
+        "mount_type": get_fs_type(SHM_DIR),
         "available": round(available_shm, 1),
         "camera_frame_size": cam_total_frame_size,
         "shm_frame_count": shm_frame_count,

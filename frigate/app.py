@@ -761,8 +761,11 @@ class FrigateApp:
     def stop(self) -> None:
         logger.info("Stopping...")
 
-        # used by the docker healthcheck
-        Path(SHM_DIR, ".frigate-is-stopping").touch()
+        # used by the docker healthcheck; SHM_DIR may not exist outside the image
+        try:
+            Path(SHM_DIR, ".frigate-is-stopping").touch()
+        except OSError:
+            pass
 
         # Cancel any running motion search jobs before setting stop_event
         stop_all_motion_search_jobs()

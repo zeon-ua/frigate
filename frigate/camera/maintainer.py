@@ -2,6 +2,7 @@
 
 import logging
 import multiprocessing as mp
+import os
 import threading
 from multiprocessing import Queue
 from multiprocessing.managers import DictProxy, SyncManager
@@ -14,7 +15,7 @@ from frigate.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateSubscriber,
 )
-from frigate.const import REPLAY_CAMERA_PREFIX
+from frigate.const import REPLAY_CAMERA_PREFIX, SHM_DIR, SHM_FRAMES_VAR
 from frigate.models import Regions
 from frigate.object_detection.util import create_detection_input_shm
 from frigate.util.builtin import empty_and_close_queue
@@ -91,8 +92,17 @@ class CameraMaintainer(threading.Thread):
         shm_stats = calculate_shm_requirements(self.config)
 
         if not shm_stats:
-            # /dev/shm not available
-            return 0
+            # A frame count of 0 breaks the ring index math in the capture
+            # loop, so fall back to the configured maximum. This happens where
+            # SHM_DIR does not exist, for example on FreeBSD, whose POSIX shared
+            # memory is not backed by a directory.
+            frame_count = int(os.environ.get(SHM_FRAMES_VAR, "50"))
+            logger.warning(
+                "Unable to read the size of %s, using %s frames for each camera",
+                SHM_DIR,
+                frame_count,
+            )
+            return frame_count
 
         logger.debug(
             f"Calculated total camera size {shm_stats['available']} / "
