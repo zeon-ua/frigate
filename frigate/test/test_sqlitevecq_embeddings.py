@@ -15,9 +15,9 @@ import unittest
 
 from peewee import OperationalError
 
-from frigate.db.sqlitevecq import SqliteVecQueueDatabase
+from frigate.db.sqlitevecq import SqliteVecQueueDatabase, find_sqlite_vec_path
 
-VEC_EXTENSION_PATH = "/usr/local/lib/vec0.so"
+VEC_EXTENSION_PATH = f"{find_sqlite_vec_path()}.so"
 
 
 class TestDeleteEmbeddings(unittest.TestCase):

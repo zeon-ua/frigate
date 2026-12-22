@@ -1,4 +1,5 @@
 import logging
+import os
 import sqlite3
 import threading
 from typing import Any
@@ -11,6 +12,37 @@ logger = logging.getLogger(__name__)
 
 REGEXP_TIMEOUT_SECONDS = 1.0
 
+# where the image builds the extension; sqlite adds the platform suffix itself
+DEFAULT_SQLITE_VEC_PATH = "/usr/local/lib/vec0"
+SQLITE_VEC_PATH_ENV_VAR = "FRIGATE_SQLITE_VEC_PATH"
+
+
+def find_sqlite_vec_path() -> str:
+    """Return the path of the sqlite-vec loadable extension, without suffix.
+
+    FRIGATE_SQLITE_VEC_PATH wins when set. Otherwise the extension built into
+    the image is used, and where it is missing the one shipped with the
+    sqlite-vec Python package (pip, or the FreeBSD databases/py-sqlite-vec
+    port).
+    """
+    configured = os.environ.get(SQLITE_VEC_PATH_ENV_VAR)
+
+    if configured:
+        return configured
+
+    if any(
+        os.path.exists(f"{DEFAULT_SQLITE_VEC_PATH}{suffix}")
+        for suffix in (".so", ".dylib", ".dll")
+    ):
+        return DEFAULT_SQLITE_VEC_PATH
+
+    try:
+        import sqlite_vec
+    except ModuleNotFoundError:
+        return DEFAULT_SQLITE_VEC_PATH
+
+    return str(sqlite_vec.loadable_path())
+
 
 class SqliteVecQueueDatabase(SqliteQueueDatabase):
     def __init__(
@@ -18,7 +50,7 @@ class SqliteVecQueueDatabase(SqliteQueueDatabase):
     ) -> None:
         self.load_vec_extension: bool = load_vec_extension
         # no extension necessary, sqlite will load correctly for each platform
-        self.sqlite_vec_path = "/usr/local/lib/vec0"
+        self.sqlite_vec_path = find_sqlite_vec_path()
         self.upsert_lock = threading.Lock()
         super().__init__(*args, **kwargs)
 
@@ -33,6 +65,19 @@ class SqliteVecQueueDatabase(SqliteQueueDatabase):
         return conn
 
     def _load_vec_extension(self, conn: sqlite3.Connection) -> None:
+        # Python's sqlite3 can be built without extension loading (FreeBSD's
+        # databases/py-sqlite3 is). peewee uses pysqlite3 instead only when
+        # its SQLite is at least as new as the one Python's module links.
+        if not hasattr(conn, "enable_load_extension"):
+            logger.error(
+                "Unable to load the sqlite-vec extension: this sqlite3 module "
+                "cannot load extensions. Install pysqlite3 built against SQLite "
+                "%s or newer",
+                sqlite3.sqlite_version,
+            )
+            self.load_vec_extension = False
+            return
+
         conn.enable_load_extension(True)
 
         try:
