@@ -39,3 +39,6 @@ prometheus-client == 0.26.*
 py3nvml
 pysqlite3 == 0.5.3  # build from source, see README.md
 ruamel.yaml == 0.19.*
+# from pip, not misc/py-transformers, which pulls in pytorch, torchvision and
+# torchaudio; tokenizers, safetensors and huggingface-hub come from ports
+transformers == 5.27.*

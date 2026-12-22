@@ -12,6 +12,7 @@ FreeBSD yet; see "Not tested yet" at the end.
 
 | Path | Replaces in the image |
 | --- | --- |
+| `frigate-jail.sh` | `docker compose up`: builds a VNET jail and starts Frigate in it |
 | `rc.d/frigate_prepare` | s6 `init-usermod`, `log-prepare`, `prepare` |
 | `rc.d/frigate_go2rtc` + `libexec/go2rtc-run` | s6 `go2rtc`, `go2rtc-healthcheck` (crashes only) |
 | `rc.d/frigate` + `libexec/frigate-run` | s6 `frigate` |
@@ -44,23 +45,79 @@ nginx cache and the stop marker. When that directory is on a normal disk,
 Frigate uses `SHM_MAX_FRAMES` (default 50) frames per camera; set it lower if
 RAM is tight.
 
+## Jail quick start
+
+`frigate-jail.sh` does everything below in a VNET jail and starts Frigate
+with one camera. It uses base jail(8) only: a `jail.conf.d` file, an epair on
+an existing bridge, a devfs ruleset in `/etc/devfs.rules`, and optionally ZFS
+datasets for the recordings and the config.
+
+```sh
+fetch https://raw.githubusercontent.com/zeon-ua/frigate/freebsd/first-run/freebsd/frigate-jail.sh
+chmod +x frigate-jail.sh
+CAMERA_URL='rtsp://user:pass@192.0.2.10:554/stream1' ./frigate-jail.sh create
+```
+
+The settings are at the top of the script: jail name, root and dataset,
+bridge, epair unit, `JAIL_IP` (DHCP or static with `JAIL_GW`), IPv6, devfs
+ruleset number, `ENABLE_DRI` for `/dev/dri` and VA-API, the pkg branch, the
+repository and branch, and the camera. Override them in the environment or in
+a file passed with `-f`. The bridge must already exist with your LAN
+interface in it.
+
+What `create` does, in order:
+
+1. Creates `zroot/jails/frigate` at `/usr/local/jails/frigate`, with child
+   datasets mounted at the jail's `/media/frigate` (recordsize 1M) and
+   `/var/db/frigate`.
+2. Extracts `base.txz` for the host's release (or `BASE_TXZ`).
+3. Writes `/etc/devfs.rules` ruleset 50 (the vnet jail rules, plus bpf for
+   DHCP and `dri`/`drm` with `ENABLE_DRI=yes`) and
+   `/etc/jail.conf.d/frigate.conf` with a tmpfs at `/tmp/cache`, then starts
+   the jail.
+4. Inside the jail: sets the pkg branch (latest by default), checks every
+   package exists in the repo and stops with a list if any is missing,
+   installs them, adds the users, clones this branch to `/usr/local/frigate`,
+   builds the venv and the web UI, takes the OpenVINO model from the
+   published image with skopeo, installs the rc.d scripts and writes a
+   `config.yml` for the camera through go2rtc, with recording on.
+5. Runs a self-test (imports, OpenVINO compiling the model, sqlite-vec through
+   pysqlite3, POSIX shared memory as frigate, the `chroot -u` drop, and
+   whether psutil sees the segment an ffmpeg running as frigate is writing in
+   `/tmp/cache`), starts the four services, waits for the API and prints the
+   admin password.
+
+Other commands: `update` pulls the branch and restarts, `selftest`,
+`restart`, `status`, and `collect`, which writes a tarball with the logs, the
+self-test, package versions and the config with camera passwords masked.
+
+The web UI build needs node22 and a few GB of RAM. To skip it, build
+`web/dist` anywhere (see step 5 below) and pass `WEB_UI=/path/to/dist`. The
+model step copies the whole Frigate image (about 2 GB) once; `MODELS=/path`
+takes a directory with `openvino-model/` instead.
+
 ## Install
 
 Run as root. Package names below are for Python 3.12; check them with
 `pkg search` on your branch, and build what is missing with poudriere.
 
-1. Packages:
+1. Packages (the same list `frigate-jail.sh` installs):
 
    ```sh
-   pkg install python312 py312-sqlite3 ffmpeg go2rtc nginx-full git \
-       openvino py312-numpy opencv py312-onnxruntime py312-scipy \
-       py312-psutil py312-pydantic2 py312-cryptography py312-pyzmq \
-       py312-setproctitle py312-uvloop py312-httptools py312-watchfiles \
-       py312-aiohttp py312-tokenizers py312-transformers py312-shapely \
-       py312-rapidfuzz py312-pyclipper py312-netifaces py312-regex \
-       py312-lxml py312-pandas py312-librosa py312-soundfile py312-pillow \
-       py312-sqlite-vec
+   pkg install python312 py312-sqlite3 sqlite3 py312-pip git-lite ca_root_nss \
+       pkgconf ffmpeg go2rtc nginx-full openvino opencv py312-numpy \
+       py312-onnxruntime py312-scipy py312-psutil py312-pydantic2 \
+       py312-cryptography py312-pyzmq py312-setproctitle py312-uvloop \
+       py312-httptools py312-watchfiles py312-websockets py312-httpx \
+       py312-jiter py312-pyyaml py312-aiohttp py312-tokenizers \
+       py312-safetensors py312-huggingface-hub py312-tqdm py312-shapely \
+       py312-rapidfuzz py312-pyclipper py312-netifaces py312-regex py312-lxml \
+       py312-pandas py312-librosa py312-soundfile py312-pillow py312-sqlite-vec
    ```
+
+   transformers comes from pip instead of misc/py-transformers, which pulls
+   in pytorch. The compiled pip dependencies (jiter, websockets, httptools and
+   so on) are listed here so pip does not build them.
 
    OpenCV needs its PYTHON option, and Frigate's nginx config needs the vod
    module (on by default in www/nginx-full). Frigate patches vod in the image
@@ -217,3 +274,7 @@ Nothing in this directory has run on FreeBSD. In rough order of risk:
 - numpy 2 from ports with norfair and the other pip packages
 - pysqlite3 built against the system SQLite, and whether databases/sqlite3
   allows extension loading
+- `frigate-jail.sh` as a whole: the epair and bridge lines in
+  `jail.conf`, the tmpfs `mount` line, the devfs ruleset, the pkg repo
+  override on 15.x (`FreeBSD-ports`), skopeo's `--override-os linux`, bsdtar
+  `--include` on image layers, and the node22 web build
