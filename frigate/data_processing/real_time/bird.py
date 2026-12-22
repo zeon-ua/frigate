@@ -22,7 +22,10 @@ from .api import RealTimeProcessorApi
 try:
     from tflite_runtime.interpreter import Interpreter
 except ModuleNotFoundError:
-    from ai_edge_litert.interpreter import Interpreter
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+    except ModuleNotFoundError:
+        from frigate.util.tflite import MissingTFLiteInterpreter as Interpreter
 
 logger = logging.getLogger(__name__)
 

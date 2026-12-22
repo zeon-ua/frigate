@@ -7,7 +7,9 @@ logger = logging.getLogger(__name__)
 
 
 def create_detector(detector_config):
-    if detector_config.type == DetectorTypeEnum.cpu:
+    # DetectorTypeEnum only has members for plugins that imported, and the cpu
+    # plugin is missing where no TFLite runtime is installed
+    if detector_config.type == "cpu":
         logger.warning(
             "CPU detectors are not recommended and should only be used for testing or for trial purposes."
         )

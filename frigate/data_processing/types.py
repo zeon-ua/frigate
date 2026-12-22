@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from enum import Enum
 from multiprocessing.managers import DictProxy, SyncManager, ValueProxy
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import sherpa_onnx
+if TYPE_CHECKING:
+    # sherpa-onnx and faster-whisper are native packages that are only needed
+    # for audio transcription and are missing on some platforms (for example
+    # FreeBSD), so they are not imported at runtime here
+    import sherpa_onnx
 
-from frigate.data_processing.real_time.whisper_online import FasterWhisperASR
+    from frigate.data_processing.real_time.whisper_online import FasterWhisperASR
 
 
 class DataProcessorMetrics:
@@ -63,4 +67,7 @@ class PostProcessDataEnum(str, Enum):
     tracked_object = "tracked_object"
 
 
-AudioTranscriptionModel = FasterWhisperASR | sherpa_onnx.OnlineRecognizer | None
+if TYPE_CHECKING:
+    AudioTranscriptionModel = FasterWhisperASR | sherpa_onnx.OnlineRecognizer | None
+else:
+    AudioTranscriptionModel = Any

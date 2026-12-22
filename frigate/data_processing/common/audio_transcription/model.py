@@ -3,8 +3,6 @@
 import logging
 import os
 
-import sherpa_onnx
-
 from frigate.comms.inter_process import InterProcessRequestor
 from frigate.const import MODEL_CACHE_DIR
 from frigate.data_processing.types import AudioTranscriptionModel
@@ -58,6 +56,16 @@ class AudioTranscriptionModelRunner:
                 )
                 self.downloader.ensure_model_files()
                 self.downloader.wait_for_download()
+
+            # Imported here so Frigate starts where sherpa-onnx has no build
+            # (for example FreeBSD) when audio transcription is not used
+            try:
+                import sherpa_onnx
+            except ModuleNotFoundError:
+                logger.error(
+                    "Audio transcription needs sherpa-onnx, which is not installed"
+                )
+                return
 
             self.model = sherpa_onnx.OnlineRecognizer.from_transducer(
                 tokens=os.path.join(MODEL_CACHE_DIR, "sherpa-onnx/tokens.txt"),
